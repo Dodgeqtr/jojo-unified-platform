@@ -5,7 +5,7 @@
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "tsc",
+    "build": "tsup src/index.ts --format esm --platform node --out-dir dist --target node22 --no-dts",
     "start": "node dist/index.js",
     "test": "vitest run"
   },
@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
+    "tsup": "^8.0.0",
     "tsx": "^4.7.0",
     "typescript": "^5.0.0",
     "vitest": "^1.0.0"

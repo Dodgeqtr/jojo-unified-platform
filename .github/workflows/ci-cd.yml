@@ -72,7 +72,7 @@ jobs:
       run: npm run build
     
     - name: Build Docker images
-      run: docker-compose build
+      run: docker compose build
 
   deploy-staging:
     needs: build
