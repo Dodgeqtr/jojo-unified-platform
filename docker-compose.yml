@@ -5,9 +5,9 @@ services:
     environment:
       POSTGRES_DB: jojo_db
       POSTGRES_USER: jojo_user
-      POSTGRES_PASSWORD: jojo_dev_password
+      POSTGRES_PASSWORD: ${JOJO_DB_PASSWORD:?Set_JOJO_DB_PASSWORD_in_.env}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
@@ -68,7 +68,7 @@ services:
       - DB_POSTGRESDB_HOST=postgres
       - DB_POSTGRESDB_PORT=5432
       - DB_POSTGRESDB_USER=jojo_user
-      - DB_POSTGRESDB_PASSWORD=jojo_dev_password
+      - DB_POSTGRESDB_PASSWORD=${JOJO_DB_PASSWORD:?Set_JOJO_DB_PASSWORD_in_.env}
     volumes:
       - n8n-local-data:/home/node/.n8n
     depends_on:
@@ -89,7 +89,7 @@ services:
     environment:
       - NODE_ENV=development
       - PORT=3000
-      - DATABASE_URL=postgresql://jojo_user:jojo_dev_password@postgres:5432/jojo_db
+      - DATABASE_URL=postgresql://jojo_user:${JOJO_DB_PASSWORD:?Set_JOJO_DB_PASSWORD_in_.env}@postgres:5432/jojo_db
       - REDIS_URL=redis://redis:6379
       - N8N_API_URL=https://dodgeqtr.app.n8n.cloud
       - N8N_API_KEY=
@@ -121,7 +121,7 @@ services:
     environment:
       - NODE_ENV=development
       - PORT=3001
-      - DATABASE_URL=postgresql://jojo_user:jojo_dev_password@postgres:5432/jojo_db
+      - DATABASE_URL=postgresql://jojo_user:${JOJO_DB_PASSWORD:?Set_JOJO_DB_PASSWORD_in_.env}@postgres:5432/jojo_db
       - REDIS_URL=redis://redis:6379
     depends_on:
       postgres:
@@ -141,7 +141,7 @@ services:
     environment:
       - NODE_ENV=development
       - PORT=3002
-      - DATABASE_URL=postgresql://jojo_user:jojo_dev_password@postgres:5432/jojo_db
+      - DATABASE_URL=postgresql://jojo_user:${JOJO_DB_PASSWORD:?Set_JOJO_DB_PASSWORD_in_.env}@postgres:5432/jojo_db
       - REDIS_URL=redis://redis:6379
       - N8N_API_URL=http://n8n-local:5678
       - N8N_API_KEY=
