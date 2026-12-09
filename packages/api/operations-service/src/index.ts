@@ -152,7 +152,7 @@ function requireAdminToken(req: express.Request, res: express.Response, next: ex
   if (!configured || configured.length < 24) {
     return res.status(503).json({ error: "Administrative actions are disabled until JOJO_ADMIN_TOKEN is configured" });
   }
-  const presented = req.header("authorization")?.replace(/^Bearer\\s+/i, "") ?? "";
+  const presented = req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   const expectedBytes = Buffer.from(configured);
   const presentedBytes = Buffer.from(presented);
   if (presentedBytes.length !== expectedBytes.length || !timingSafeEqual(presentedBytes, expectedBytes)) {
