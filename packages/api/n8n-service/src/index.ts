@@ -65,6 +65,11 @@ app.post('/api/workflows/:id/execute', (_req, res) => {
   res.status(501).json({ executed: false, error: 'Workflow execution is not configured; call a real n8n webhook or trigger API.' })
 })
 
-app.listen(PORT, () => {
-  console.log(`n8n Service running on port ${PORT}`)
-})
+export default app
+
+// Avoid opening a network listener when imported by the test runner.
+if (process.env.NODE_ENV !== 'test') {
+  app.listen(PORT, () => {
+    console.log(`n8n Service running on port ${PORT}`)
+  })
+}
