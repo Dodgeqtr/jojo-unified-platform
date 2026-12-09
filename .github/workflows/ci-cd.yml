@@ -73,6 +73,8 @@ jobs:
       run: npm run build
     
     - name: Build Docker images
+      env:
+        JOJO_DB_PASSWORD: ci-placeholder-only
       run: docker compose build
 
   deploy-staging:
