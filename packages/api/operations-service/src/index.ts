@@ -122,16 +122,18 @@ app.get("/api/dashboard", async (_req, res) => {
       query("SELECT COUNT(*) as count FROM properties"),
     ]);
 
-    const contactsCount = contactsRes.status === "fulfilled" ? parseInt((contactsRes.value[0] as any)?.count || "0") : 0;
-    const propertiesCount = propertiesRes.status === "fulfilled" ? parseInt((propertiesRes.value[0] as any)?.count || "0") : 0;
+    const databaseHealthy = contactsRes.status === "fulfilled" && propertiesRes.status === "fulfilled";
+    const contactsCount = contactsRes.status === "fulfilled" ? parseInt((contactsRes.value[0] as any)?.count || "0") : null;
+    const propertiesCount = propertiesRes.status === "fulfilled" ? parseInt((propertiesRes.value[0] as any)?.count || "0") : null;
+    const n8nHealthy = n8nRes.ok;
 
     res.json({
-      system_status: "operational",
-      services:      { n8n: "active", crm: "active", database: "connected" },
-      workflows:     { active: wfActive, total: wfAll.length },
-      contacts:      contactsCount,
-      properties:    propertiesCount,
-      ts:            new Date().toISOString(),
+      system_status: n8nHealthy && databaseHealthy ? "operational" : "degraded",
+      services: { n8n: n8nHealthy ? "active" : "unavailable", crm: databaseHealthy ? "active" : "unknown", database: databaseHealthy ? "connected" : "unavailable" },
+      workflows: n8nHealthy ? { active: wfActive, total: wfAll.length } : { active: null, total: null },
+      contacts: contactsCount,
+      properties: propertiesCount,
+      ts: new Date().toISOString(),
     });
   } catch (err: any) {
     console.error("[dashboard] failed to compile stats:", err.message);
