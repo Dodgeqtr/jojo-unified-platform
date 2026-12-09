@@ -20,6 +20,8 @@
     "eslint": "^8.0.0",
     "prettier": "^3.0.0",
     "typescript": "^5.0.0",
-    "esbuild": "^0.18.20"
+    "esbuild": "^0.18.20",
+    "@typescript-eslint/parser": "^8.46.4",
+    "@typescript-eslint/eslint-plugin": "^8.46.4"
   }
 }
