@@ -7,6 +7,7 @@ on:
     branches: [ main, develop ]
   pull_request:
     branches: [ main, develop ]
+  workflow_dispatch:
 
 jobs:
   test:
@@ -28,12 +29,12 @@ jobs:
           - 5432:5432
 
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v4
     
     - name: Setup Node.js
-      uses: actions/setup-node@v3
+      uses: actions/setup-node@v4
       with:
-        node-version: '18'
+        node-version: '22'
         cache: 'npm'
     
     - name: Install dependencies
@@ -57,12 +58,12 @@ jobs:
     runs-on: ubuntu-latest
     
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v4
     
     - name: Setup Node.js
-      uses: actions/setup-node@v3
+      uses: actions/setup-node@v4
       with:
-        node-version: '18'
+        node-version: '22'
         cache: 'npm'
     
     - name: Install dependencies
@@ -72,7 +73,7 @@ jobs:
       run: npm run build
     
     - name: Build Docker images
-      run: docker-compose build
+      run: docker compose build
 
   deploy-staging:
     needs: build
@@ -80,7 +81,7 @@ jobs:
     if: github.ref == 'refs/heads/develop'
     
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v4
     
     - name: Deploy to staging
       env:
@@ -91,15 +92,15 @@ jobs:
         echo "$DEPLOY_KEY" > ~/.ssh/deploy_key
         chmod 600 ~/.ssh/deploy_key
         ssh-keyscan -H $STAGING_SERVER >> ~/.ssh/known_hosts
-        ssh -i ~/.ssh/deploy_key deploy@$STAGING_SERVER "cd /app && git pull && docker-compose down && docker-compose up -d"
+        ssh -i ~/.ssh/deploy_key deploy@$STAGING_SERVER "cd /app && git pull && docker compose down && docker compose up -d"
 
   deploy-production:
     needs: build
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     
     steps:
-    - uses: actions/checkout@v3
+    - uses: actions/checkout@v4
     
     - name: Deploy to production
       env:
@@ -110,4 +111,4 @@ jobs:
         echo "$DEPLOY_KEY" > ~/.ssh/deploy_key
         chmod 600 ~/.ssh/deploy_key
         ssh-keyscan -H $PROD_SERVER >> ~/.ssh/known_hosts
-        ssh -i ~/.ssh/deploy_key deploy@$PROD_SERVER "cd /app && git pull && docker-compose down && docker-compose up -d"
+        ssh -i ~/.ssh/deploy_key deploy@$PROD_SERVER "cd /app && git pull && docker compose down && docker compose up -d"
