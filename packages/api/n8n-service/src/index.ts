@@ -15,17 +15,20 @@ app.get('/health', (_req, res) => {
 // GET /api/workflows — سحب workflows من n8n API
 app.get('/api/workflows', async (_req, res) => {
   if (!N8N_API_KEY) {
-    return res.json({ data: [], error: 'n8n API key not configured' })
+    return res.status(503).json({ error: 'n8n API key not configured' })
   }
   try {
     const response = await fetch(`${N8N_API_URL}/api/v1/workflows?limit=50`, {
       headers: { 'X-N8N-API-KEY': N8N_API_KEY },
       signal: AbortSignal.timeout(10000),
     })
+    if (!response.ok) {
+      return res.status(response.status).json({ error: `n8n API returned HTTP ${response.status}` })
+    }
     const data = await response.json()
-    res.json(data)
+    res.status(200).json(data)
   } catch (err: any) {
-    res.json({ data: [], error: err.message })
+    res.status(502).json({ error: 'Unable to fetch n8n workflows' })
   }
 })
 
@@ -42,10 +45,13 @@ app.post('/api/workflows', async (req, res) => {
       },
       body: JSON.stringify(req.body),
     })
+    if (!response.ok) {
+      return res.status(response.status).json({ error: `n8n API returned HTTP ${response.status}` })
+    }
     const data = await response.json()
-    res.status(201).json(data)
+    res.status(response.status).json(data)
   } catch (err: any) {
-    res.status(500).json({ error: err.message })
+    res.status(502).json({ error: 'Unable to create n8n workflow' })
   }
 })
 
@@ -54,8 +60,9 @@ app.post('/webhooks/:trigger', (req, res) => {
   res.json({ received: true })
 })
 
-app.post('/api/workflows/:id/execute', (req, res) => {
-  res.json({ execution_id: 'exec-' + Date.now() })
+// No execution is fabricated: configure a real n8n trigger before enabling this route.
+app.post('/api/workflows/:id/execute', (_req, res) => {
+  res.status(501).json({ executed: false, error: 'Workflow execution is not configured; call a real n8n webhook or trigger API.' })
 })
 
 app.listen(PORT, () => {
