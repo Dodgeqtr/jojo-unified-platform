@@ -11,12 +11,21 @@ export async function handleN8n(input: { action: string; params?: any }) {
   try {
     switch (action) {
       case 'workflow-status': {
+        if (!process.env.N8N_API_KEY) {
+          return { success: false, error: 'N8N_API_KEY is not configured' }
+        }
         const res = await fetch(`${N8N_API_URL}/api/v1/workflows?limit=50`, {
           headers: { 'X-N8N-API-KEY': process.env.N8N_API_KEY || '' },
           signal: AbortSignal.timeout(10000),
         })
+        if (!res.ok) {
+          return { success: false, error: `n8n workflows API returned HTTP ${res.status}` }
+        }
         const data = await res.json()
-        const workflows = (data?.data || []) as any[]
+        if (!Array.isArray(data?.data)) {
+          return { success: false, error: 'Invalid workflows response from n8n' }
+        }
+        const workflows = data.data as any[]
         return {
           success: true,
           data: {
@@ -44,7 +53,7 @@ export async function handleN8n(input: { action: string; params?: any }) {
           { role: 'user', content: input.action },
         ]
         const response = await invokeLLM(messages)
-        return { success: true, reply: response?.choices?.[0]?.message?.content, agent: 'n8n' }
+        return { success: true, reply: response, agent: 'n8n' }
       }
     }
   } catch (err: any) {

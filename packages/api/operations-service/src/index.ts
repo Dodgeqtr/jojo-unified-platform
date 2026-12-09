@@ -2,6 +2,7 @@
 import express from "express";
 import cors from "cors";
 import { configDotenv } from "dotenv";
+import { timingSafeEqual } from "node:crypto";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "../../shared/routers/_app";
 import { query } from "../../shared/core/db";
@@ -121,28 +122,55 @@ app.get("/api/dashboard", async (_req, res) => {
       query("SELECT COUNT(*) as count FROM properties"),
     ]);
 
-    const contactsCount = contactsRes.status === "fulfilled" ? parseInt((contactsRes.value[0] as any)?.count || "0") : 0;
-    const propertiesCount = propertiesRes.status === "fulfilled" ? parseInt((propertiesRes.value[0] as any)?.count || "0") : 0;
+    const databaseHealthy = contactsRes.status === "fulfilled" && propertiesRes.status === "fulfilled";
+    const contactsCount = contactsRes.status === "fulfilled" ? parseInt((contactsRes.value[0] as any)?.count || "0") : null;
+    const propertiesCount = propertiesRes.status === "fulfilled" ? parseInt((propertiesRes.value[0] as any)?.count || "0") : null;
+    const n8nHealthy = n8nRes.ok;
 
     res.json({
-      system_status: "operational",
-      services:      { n8n: "active", crm: "active", database: "connected" },
-      workflows:     { active: wfActive, total: wfAll.length },
-      contacts:      contactsCount,
-      properties:    propertiesCount,
-      ts:            new Date().toISOString(),
+      system_status: n8nHealthy && databaseHealthy ? "operational" : "degraded",
+      services: { n8n: n8nHealthy ? "active" : "unavailable", crm: databaseHealthy ? "active" : "unknown", database: databaseHealthy ? "connected" : "unavailable" },
+      workflows: n8nHealthy ? { active: wfActive, total: wfAll.length } : { active: null, total: null },
+      contacts: contactsCount,
+      properties: propertiesCount,
+      ts: new Date().toISOString(),
     });
   } catch (err: any) {
     console.error("[dashboard] failed to compile stats:", err.message);
-    res.json({
+    res.status(503).json({
       system_status: "degraded",
-      services:      { n8n: "unknown", crm: "active", database: "unknown" },
-      workflows:     { active: 28, total: 35 },
-      contacts:      0,
-      properties:    0,
+      services: { n8n: "unknown", crm: "unknown", database: "unknown" },
+      workflows: { active: null, total: null },
+      contacts: null,
+      properties: null,
+      error: "Unable to retrieve dashboard statistics",
     });
   }
 });
+
+// Administrative mutations require a server-side token. Missing configuration is closed.
+function requireAdminToken(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const configured = process.env.JOJO_ADMIN_TOKEN;
+  if (!configured || configured.length < 24) {
+    return res.status(503).json({ error: "Administrative actions are disabled until JOJO_ADMIN_TOKEN is configured" });
+  }
+  const presented = req.header("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+  const expectedBytes = Buffer.from(configured);
+  const presentedBytes = Buffer.from(presented);
+  if (presentedBytes.length !== expectedBytes.length || !timingSafeEqual(presentedBytes, expectedBytes)) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+  return next();
+}
+
+for (const route of [
+  "/api/system/install",
+  "/api/n8n/execute",
+  "/api/workflows/:id/activate",
+  "/api/workflows/:id/deactivate",
+  "/api/workflows/:id/execute",
+  "/api/settings",
+]) app.use(route, requireAdminToken);
 
 // ─── Storage & Winget Proxy ────────────────────────────────────────────────
 app.get("/api/system/storage", async (_req, res) => {
@@ -246,9 +274,9 @@ app.post("/api/n8n/execute", async (req, res) => {
       body:    JSON.stringify({ action, ...payload }),
     });
     const data = await r.json();
-    return res.json({ success: r.ok, message: `✅ ${action} تم التنفيذ`, result: data });
+    return res.status(r.status).json({ success: r.ok, message: r.ok ? "n8n accepted request" : "n8n rejected request", result: data });
   } catch {
-    return res.json({ success: false, message: `⚠️ فشل تنفيذ ${action} — n8n غير متاح` });
+    return res.status(502).json({ success: false, message: "n8n unavailable; action was not confirmed" });
   }
 });
 
@@ -264,7 +292,7 @@ app.get("/api/workflows", async (_req, res) => {
     };
     res.json({ workflows: data.data ?? [], stats: { total: data.data?.length ?? 0 } });
   } catch {
-    res.json({ workflows: [], stats: { total: 0 } });
+    res.status(502).json({ error: "n8n workflows unavailable", workflows: null, stats: null });
   }
 });
 
@@ -299,10 +327,13 @@ app.post("/api/workflows/:id/execute", async (req, res) => {
       headers: { "X-N8N-API-KEY": N8N_API_KEY, "Content-Type": "application/json" },
       body:    "{}",
     });
-    const data = await r.json() as { executionId?: string };
-    res.json({ executionId: data.executionId ?? `exec-${Date.now()}` });
-  } catch (err) {
-    res.status(500).json({ error: String(err) });
+    if (!r.ok) return res.status(r.status).json({ executed: false, error: "n8n rejected execution request" });
+    const data = await r.json() as { executionId?: string; id?: string };
+    const executionId = data.executionId ?? data.id;
+    if (!executionId) return res.status(502).json({ executed: false, error: "n8n did not return a verifiable execution ID" });
+    return res.json({ executed: true, executionId });
+  } catch {
+    return res.status(502).json({ executed: false, error: "Unable to confirm workflow execution" });
   }
 });
 
@@ -310,7 +341,7 @@ app.post("/api/workflows/:id/execute", async (req, res) => {
 app.post("/api/settings", (req, res) => {
   // In production: write to .env or secrets manager
   console.log("[settings] received config update");
-  res.json({ saved: true });
+  res.status(501).json({ saved: false, error: "Settings persistence has not been configured" });
 });
 
 // ─── Error Handler ─────────────────────────────────────────────────────────
@@ -319,6 +350,10 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
   res.status(500).json({ error: "Internal Server Error" });
 });
 
-app.listen(PORT, () => {
-  console.log(`✅ Operations Service running on port ${PORT}`);
-});
+export default app;
+
+if (process.env.NODE_ENV !== "test") {
+  app.listen(PORT, () => {
+    console.log(`✅ Operations Service running on port ${PORT}`);
+  });
+}
