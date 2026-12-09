@@ -44,7 +44,7 @@ export async function handleN8n(input: { action: string; params?: any }) {
           { role: 'user', content: input.action },
         ]
         const response = await invokeLLM(messages)
-        return { success: true, reply: response?.choices?.[0]?.message?.content, agent: 'n8n' }
+        return { success: true, reply: response, agent: 'n8n' }
       }
     }
   } catch (err: any) {
