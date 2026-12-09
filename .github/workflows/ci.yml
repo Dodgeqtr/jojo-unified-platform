@@ -15,6 +15,23 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Verify Docker Compose has no embedded credentials or open database ports
+        env:
+          JOJO_DB_PASSWORD: ci-placeholder-only
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          s = Path('docker-compose.yml').read_text(encoding='utf-8')
+          assert not re.search(r'sk-ant-[A-Za-z0-9_-]{20,}', s), 'Embedded cloud credential detected'
+          assert 'jojo_dev_password' not in s, 'Default database password detected'
+          assert '${JOJO_DB_PASSWORD:?' in s, 'Database password must be required'
+          assert '127.0.0.1:${JOJO_GATEWAY_PORT:-8088}:80' in s, 'Gateway should bind to loopback by default'
+          for port in ('5432:5432', '6379:6379', '11434:11434'):
+              assert port not in s, 'Database, Redis and model ports must not be exposed: ' + port
+          print('Compose security invariants passed')
+          PY
+          docker compose config --quiet
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run lint
       - run: npm run build
