@@ -134,12 +134,13 @@ app.get("/api/dashboard", async (_req, res) => {
     });
   } catch (err: any) {
     console.error("[dashboard] failed to compile stats:", err.message);
-    res.json({
+    res.status(503).json({
       system_status: "degraded",
-      services:      { n8n: "unknown", crm: "active", database: "unknown" },
-      workflows:     { active: 28, total: 35 },
-      contacts:      0,
-      properties:    0,
+      services: { n8n: "unknown", crm: "unknown", database: "unknown" },
+      workflows: { active: null, total: null },
+      contacts: null,
+      properties: null,
+      error: "Unable to retrieve dashboard statistics",
     });
   }
 });
@@ -246,9 +247,9 @@ app.post("/api/n8n/execute", async (req, res) => {
       body:    JSON.stringify({ action, ...payload }),
     });
     const data = await r.json();
-    return res.json({ success: r.ok, message: `✅ ${action} تم التنفيذ`, result: data });
+    return res.status(r.status).json({ success: r.ok, message: r.ok ? "n8n accepted request" : "n8n rejected request", result: data });
   } catch {
-    return res.json({ success: false, message: `⚠️ فشل تنفيذ ${action} — n8n غير متاح` });
+    return res.status(502).json({ success: false, message: "n8n unavailable; action was not confirmed" });
   }
 });
 
@@ -264,7 +265,7 @@ app.get("/api/workflows", async (_req, res) => {
     };
     res.json({ workflows: data.data ?? [], stats: { total: data.data?.length ?? 0 } });
   } catch {
-    res.json({ workflows: [], stats: { total: 0 } });
+    res.status(502).json({ error: "n8n workflows unavailable", workflows: null, stats: null });
   }
 });
 
@@ -299,10 +300,13 @@ app.post("/api/workflows/:id/execute", async (req, res) => {
       headers: { "X-N8N-API-KEY": N8N_API_KEY, "Content-Type": "application/json" },
       body:    "{}",
     });
-    const data = await r.json() as { executionId?: string };
-    res.json({ executionId: data.executionId ?? `exec-${Date.now()}` });
-  } catch (err) {
-    res.status(500).json({ error: String(err) });
+    if (!r.ok) return res.status(r.status).json({ executed: false, error: "n8n rejected execution request" });
+    const data = await r.json() as { executionId?: string; id?: string };
+    const executionId = data.executionId ?? data.id;
+    if (!executionId) return res.status(502).json({ executed: false, error: "n8n did not return a verifiable execution ID" });
+    return res.json({ executed: true, executionId });
+  } catch {
+    return res.status(502).json({ executed: false, error: "Unable to confirm workflow execution" });
   }
 });
 
@@ -310,7 +314,7 @@ app.post("/api/workflows/:id/execute", async (req, res) => {
 app.post("/api/settings", (req, res) => {
   // In production: write to .env or secrets manager
   console.log("[settings] received config update");
-  res.json({ saved: true });
+  res.status(501).json({ saved: false, error: "Settings persistence has not been configured" });
 });
 
 // ─── Error Handler ─────────────────────────────────────────────────────────
