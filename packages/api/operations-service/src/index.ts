@@ -2,6 +2,7 @@
 import express from "express";
 import cors from "cors";
 import { configDotenv } from "dotenv";
+import { timingSafeEqual } from "node:crypto";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "../../shared/routers/_app";
 import { query } from "../../shared/core/db";
@@ -144,6 +145,30 @@ app.get("/api/dashboard", async (_req, res) => {
     });
   }
 });
+
+// Administrative mutations require a server-side token. Missing configuration is closed.
+function requireAdminToken(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const configured = process.env.JOJO_ADMIN_TOKEN;
+  if (!configured || configured.length < 24) {
+    return res.status(503).json({ error: "Administrative actions are disabled until JOJO_ADMIN_TOKEN is configured" });
+  }
+  const presented = req.header("authorization")?.replace(/^Bearer\\s+/i, "") ?? "";
+  const expectedBytes = Buffer.from(configured);
+  const presentedBytes = Buffer.from(presented);
+  if (presentedBytes.length !== expectedBytes.length || !timingSafeEqual(presentedBytes, expectedBytes)) {
+    return res.status(401).json({ error: "Unauthorized" });
+  }
+  return next();
+}
+
+for (const route of [
+  "/api/system/install",
+  "/api/n8n/execute",
+  "/api/workflows/:id/activate",
+  "/api/workflows/:id/deactivate",
+  "/api/workflows/:id/execute",
+  "/api/settings",
+]) app.use(route, requireAdminToken);
 
 // ─── Storage & Winget Proxy ────────────────────────────────────────────────
 app.get("/api/system/storage", async (_req, res) => {
@@ -323,6 +348,10 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
   res.status(500).json({ error: "Internal Server Error" });
 });
 
-app.listen(PORT, () => {
-  console.log(`✅ Operations Service running on port ${PORT}`);
-});
+export default app;
+
+if (process.env.NODE_ENV !== "test") {
+  app.listen(PORT, () => {
+    console.log(`✅ Operations Service running on port ${PORT}`);
+  });
+}
