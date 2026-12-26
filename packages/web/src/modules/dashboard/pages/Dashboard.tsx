@@ -1,16 +1,6 @@
 import { useState, useEffect } from 'react'
 
-import { normalizeDashboardStatus, probeServiceHealth, type DashboardStatus, type ServiceStatus } from './healthProbe'
-
-interface StorageInfo {
-  master: string
-  disk_g_connected: boolean
-  storage: {
-    total_gb: number
-    used_gb: number
-    free_gb: number
-  } | string
-}
+import { createRefreshCoordinator, fetchDashboardSnapshot, fetchStorageSnapshot, probeServiceHealth, unknownDashboardSnapshot, type ServiceStatus, type StorageSnapshot } from './healthProbe'
 
 const defaultServices: ServiceStatus[] = [
   { name: 'Operations API', status: 'unknown', expectedService: 'operations-service', url: 'http://localhost:3000', latency: 0 },
@@ -21,57 +11,38 @@ const defaultServices: ServiceStatus[] = [
 
 export default function Dashboard() {
   const [services, setServices] = useState<ServiceStatus[]>(defaultServices)
-  const [workflowStats, setWorkflowStats] = useState({ active: 0, total: 0 })
-  const [dbCounts, setDbCounts] = useState({ contacts: 0, properties: 0 })
-  const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null)
-  const [systemStatus, setSystemStatus] = useState<DashboardStatus>('unknown')
-
-  const fetchDashboardData = async () => {
-    try {
-      const res = await fetch('http://localhost:3000/api/dashboard')
-      if (!res.ok) throw new Error('Dashboard API error')
-      const data = await res.json()
-      setWorkflowStats(data.workflows)
-      setDbCounts({ contacts: data.contacts, properties: data.properties })
-      setSystemStatus(normalizeDashboardStatus(data.system_status))
-    } catch (err) {
-      console.error(err)
-      setSystemStatus('unknown')
-    }
-  }
-
-  const fetchStorageData = async () => {
-    try {
-      const res = await fetch('http://localhost:3000/api/system/storage')
-      if (!res.ok) throw new Error('Storage API error')
-      const data = await res.json()
-      setStorageInfo(data)
-    } catch (err) {
-      console.error(err)
-    }
-  }
-
-  const checkHealth = async () => {
-    setServices(await Promise.all(defaultServices.map(svc => probeServiceHealth(svc))))
-  }
+  const [dashboard, setDashboard] = useState(unknownDashboardSnapshot)
+  const [storageInfo, setStorageInfo] = useState<StorageSnapshot | null>(null)
+  const { status: systemStatus, workflows: workflowStats, contacts, properties } = dashboard
 
   useEffect(() => {
-    fetchDashboardData()
-    fetchStorageData()
-    checkHealth()
+    const coordinator = createRefreshCoordinator(
+      async signal => {
+        const [snapshot, storage, health] = await Promise.all([
+          fetchDashboardSnapshot(fetch, signal),
+          fetchStorageSnapshot(fetch, signal),
+          Promise.all(defaultServices.map(svc => probeServiceHealth(svc, fetch, signal))),
+        ])
+        return { snapshot, storage, health }
+      },
+      result => {
+        setDashboard(result.snapshot)
+        setStorageInfo(result.storage)
+        setServices(result.health)
+      },
+      () => ({ snapshot: unknownDashboardSnapshot(), storage: null, health: defaultServices }),
+    )
+    void coordinator.refresh()
+    const interval = setInterval(() => { void coordinator.refresh() }, 20000)
 
-    const interval = setInterval(() => {
-      fetchDashboardData()
-      fetchStorageData()
-      checkHealth()
-    }, 20000)
-
-    return () => clearInterval(interval)
+    return () => {
+      clearInterval(interval)
+      coordinator.dispose()
+    }
   }, [])
 
   // Storage metrics calculations
-  const hasStorageData = storageInfo && typeof storageInfo.storage === 'object'
-  const storageDetails = hasStorageData ? (storageInfo?.storage as { total_gb: number; used_gb: number; free_gb: number }) : null
+  const storageDetails = storageInfo?.storage ?? null
   const usedPercent = storageDetails ? Math.round((storageDetails.used_gb / storageDetails.total_gb) * 100) : 0
 
   return (
@@ -83,7 +54,7 @@ export default function Dashboard() {
         </div>
         <div className="flex items-center gap-2 px-3 py-1 bg-white border border-gray-200 rounded-lg text-xs font-semibold shadow-sm">
           <span>المسؤول:</span>
-          <span className="text-indigo-600">{storageInfo?.master || 'بوحمد'}</span>
+          <span className="text-indigo-600">{storageInfo?.master ?? 'غير متحقق'}</span>
         </div>
       </div>
 
@@ -106,7 +77,7 @@ export default function Dashboard() {
             <div>
               <p className="text-sm text-gray-500 font-medium">سير العمل (n8n)</p>
               <p className="text-2xl font-bold text-indigo-600 mt-1">
-                {workflowStats.active} / {workflowStats.total}
+                {workflowStats.active ?? '—'} / {workflowStats.total ?? '—'}
               </p>
             </div>
             <span className="text-3xl">⚙️</span>
@@ -116,7 +87,7 @@ export default function Dashboard() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm text-gray-500 font-medium">إجمالي العملاء</p>
-              <p className="text-2xl font-bold text-blue-600 mt-1">{dbCounts.contacts}</p>
+              <p className="text-2xl font-bold text-blue-600 mt-1">{contacts ?? '—'}</p>
             </div>
             <span className="text-3xl">👥</span>
           </div>
@@ -125,7 +96,7 @@ export default function Dashboard() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm text-gray-500 font-medium">المحفظة العقارية</p>
-              <p className="text-2xl font-bold text-purple-600 mt-1">{dbCounts.properties}</p>
+              <p className="text-2xl font-bold text-purple-600 mt-1">{properties ?? '—'}</p>
             </div>
             <span className="text-3xl">🏠</span>
           </div>
@@ -138,13 +109,13 @@ export default function Dashboard() {
           <div className="flex items-center justify-between border-b border-gray-100 pb-4">
             <h2 className="text-lg font-bold text-gray-900">سعة الخوادم والتخزين</h2>
             <span className={`px-2 py-0.5 rounded text-xs font-semibold ${
-              storageInfo?.disk_g_connected ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+              storageInfo?.disk_g_connected === true ? 'bg-green-100 text-green-800' : storageInfo?.disk_g_connected === false ? 'bg-yellow-100 text-yellow-800' : 'bg-gray-100 text-gray-500'
             }`}>
-              القرص G (Kok): {storageInfo?.disk_g_connected ? 'متصل ✅' : 'منفصل ⚠️'}
+              القرص G (Kok): {storageInfo?.disk_g_connected === true ? 'متصل ✅' : storageInfo?.disk_g_connected === false ? 'منفصل ⚠️' : 'غير متحقق'}
             </span>
           </div>
 
-          {hasStorageData && storageDetails ? (
+          {storageDetails ? (
             <div className="space-y-4">
               <div className="flex justify-between items-end text-sm">
                 <div>
@@ -169,7 +140,7 @@ export default function Dashboard() {
             </div>
           ) : (
             <div className="p-12 text-center text-gray-400">
-              ⚠️ عذراً، خادم التخزين المساعد (FastAPI Hub) غير متصل حالياً لعرض تفاصيل القرص.
+              ⚠️ بيانات سعة التخزين غير متحققة حالياً.
             </div>
           )}
         </div>
