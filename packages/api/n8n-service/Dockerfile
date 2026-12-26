@@ -1,12 +1,12 @@
 FROM node:20-alpine
-
 WORKDIR /app
-
-COPY package*.json ./
-RUN npm install && npm install -g tsx
-
-COPY . .
-
+COPY package.json package-lock.json ./
+COPY packages/api/crm-service/package.json ./packages/api/crm-service/
+COPY packages/api/n8n-service/package.json ./packages/api/n8n-service/
+COPY packages/api/operations-service/package.json ./packages/api/operations-service/
+COPY packages/web/package.json ./packages/web/
+RUN npm ci --workspace=packages/api/n8n-service --include-workspace-root=false --ignore-scripts --no-audit --no-fund
+COPY packages/api/n8n-service/src/ ./packages/api/n8n-service/src/
+COPY packages/api/n8n-service/tsconfig.json ./packages/api/n8n-service/
 EXPOSE 3002
-
-CMD ["npm", "run", "dev"]
+CMD ["npm", "run", "dev", "--workspace=packages/api/n8n-service"]

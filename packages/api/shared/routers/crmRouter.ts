@@ -129,7 +129,7 @@ const dealInput = z.object({
   title: z.string().min(1),
   description: z.string().optional(),
   value: z.number().optional(),
-  currency: z.string().default("SAR").optional(),
+  currency: z.string().optional(),
   status: z.string().optional(),
   stage: z.string().optional(),
   deal_type: z.string().optional(),

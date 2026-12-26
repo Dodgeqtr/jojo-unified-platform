@@ -1,101 +1,48 @@
 import { useState, useEffect } from 'react'
 
-interface ServiceStatus {
-  name: string
-  status: 'active' | 'inactive' | 'error'
-  url: string
-  latency: number
-}
-
-interface StorageInfo {
-  master: string
-  disk_g_connected: boolean
-  storage: {
-    total_gb: number
-    used_gb: number
-    free_gb: number
-  } | string
-}
+import { createRefreshCoordinator, fetchDashboardSnapshot, fetchStorageSnapshot, probeServiceHealth, unknownDashboardSnapshot, type ServiceStatus, type StorageSnapshot } from './healthProbe'
 
 const defaultServices: ServiceStatus[] = [
-  { name: 'Operations API', status: 'active', url: 'http://localhost:3000', latency: 0 },
-  { name: 'CRM Service', status: 'active', url: 'http://localhost:3001', latency: 0 },
-  { name: 'n8n Service', status: 'active', url: 'http://localhost:3002', latency: 0 },
-  { name: 'Sovereign FastAPI Hub', status: 'active', url: 'http://localhost:8000', latency: 0 },
+  { name: 'Operations API', status: 'unknown', expectedService: 'operations-service', url: 'http://localhost:3000', latency: 0 },
+  { name: 'CRM Service', status: 'unknown', expectedService: 'crm-service', url: 'http://localhost:3001', latency: 0 },
+  { name: 'n8n Service', status: 'unknown', expectedService: 'n8n-service', url: 'http://localhost:3002', latency: 0 },
+  { name: 'Sovereign FastAPI Hub', status: 'unknown', url: 'http://localhost:8000', latency: 0 },
 ]
 
 export default function Dashboard() {
   const [services, setServices] = useState<ServiceStatus[]>(defaultServices)
-  const [workflowStats, setWorkflowStats] = useState({ active: 0, total: 0 })
-  const [dbCounts, setDbCounts] = useState({ contacts: 0, properties: 0 })
-  const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null)
-  const [systemStatus, setSystemStatus] = useState('operational')
-
-  const fetchDashboardData = async () => {
-    try {
-      const res = await fetch('http://localhost:3000/api/dashboard')
-      if (!res.ok) throw new Error('Dashboard API error')
-      const data = await res.json()
-      setWorkflowStats(data.workflows)
-      setDbCounts({ contacts: data.contacts, properties: data.properties })
-      setSystemStatus(data.system_status)
-    } catch (err) {
-      console.error(err)
-      setSystemStatus('degraded')
-    }
-  }
-
-  const fetchStorageData = async () => {
-    try {
-      const res = await fetch('http://localhost:3000/api/system/storage')
-      if (!res.ok) throw new Error('Storage API error')
-      const data = await res.json()
-      setStorageInfo(data)
-    } catch (err) {
-      console.error(err)
-    }
-  }
-
-  const checkHealth = async () => {
-    const updated = await Promise.all(
-      services.map(async (svc) => {
-        const start = Date.now()
-        try {
-          const res = await fetch(`${svc.url}/health`, { signal: AbortSignal.timeout(3000) })
-          const latency = Date.now() - start
-          return { ...svc, status: res.ok ? 'active' as const : 'error' as const, latency }
-        } catch {
-          // Fallback for root status checks
-          try {
-            const res = await fetch(`${svc.url}/`, { signal: AbortSignal.timeout(3000) })
-            const latency = Date.now() - start
-            return { ...svc, status: res.ok ? 'active' as const : 'error' as const, latency }
-          } catch {
-            return { ...svc, status: 'error' as const, latency: Date.now() - start }
-          }
-        }
-      })
-    )
-    setServices(updated)
-  }
+  const [dashboard, setDashboard] = useState(unknownDashboardSnapshot)
+  const [storageInfo, setStorageInfo] = useState<StorageSnapshot | null>(null)
+  const { status: systemStatus, workflows: workflowStats, contacts, properties } = dashboard
 
   useEffect(() => {
-    fetchDashboardData()
-    fetchStorageData()
-    checkHealth()
+    const coordinator = createRefreshCoordinator(
+      async signal => {
+        const [snapshot, storage, health] = await Promise.all([
+          fetchDashboardSnapshot(fetch, signal),
+          fetchStorageSnapshot(fetch, signal),
+          Promise.all(defaultServices.map(svc => probeServiceHealth(svc, fetch, signal))),
+        ])
+        return { snapshot, storage, health }
+      },
+      result => {
+        setDashboard(result.snapshot)
+        setStorageInfo(result.storage)
+        setServices(result.health)
+      },
+      () => ({ snapshot: unknownDashboardSnapshot(), storage: null, health: defaultServices }),
+    )
+    void coordinator.refresh()
+    const interval = setInterval(() => { void coordinator.refresh() }, 20000)
 
-    const interval = setInterval(() => {
-      fetchDashboardData()
-      fetchStorageData()
-      checkHealth()
-    }, 20000)
-
-    return () => clearInterval(interval)
+    return () => {
+      clearInterval(interval)
+      coordinator.dispose()
+    }
   }, [])
 
   // Storage metrics calculations
-  const hasStorageData = storageInfo && typeof storageInfo.storage === 'object'
-  const storageDetails = hasStorageData ? (storageInfo?.storage as { total_gb: number; used_gb: number; free_gb: number }) : null
+  const storageDetails = storageInfo?.storage ?? null
   const usedPercent = storageDetails ? Math.round((storageDetails.used_gb / storageDetails.total_gb) * 100) : 0
 
   return (
@@ -107,7 +54,7 @@ export default function Dashboard() {
         </div>
         <div className="flex items-center gap-2 px-3 py-1 bg-white border border-gray-200 rounded-lg text-xs font-semibold shadow-sm">
           <span>المسؤول:</span>
-          <span className="text-indigo-600">{storageInfo?.master || 'بوحمد'}</span>
+          <span className="text-indigo-600">{storageInfo?.master ?? 'غير متحقق'}</span>
         </div>
       </div>
 
@@ -117,12 +64,12 @@ export default function Dashboard() {
             <div>
               <p className="text-sm text-gray-500 font-medium">حالة النظام</p>
               <p className={`text-2xl font-bold mt-1 ${
-                systemStatus === 'operational' ? 'text-green-600' : 'text-yellow-600'
+                systemStatus === 'operational' ? 'text-green-600' : systemStatus === 'unknown' ? 'text-gray-500' : 'text-yellow-600'
               }`}>
-                {systemStatus === 'operational' ? 'نشط بالكامل' : 'أداء جزئي'}
+                {systemStatus === 'operational' ? 'البيانات وواجهة الأتمتة تستجيبان' : systemStatus === 'unknown' ? 'غير متحقق' : 'أداء جزئي'}
               </p>
             </div>
-            <span className="text-3xl">{systemStatus === 'operational' ? '🟢' : '🟡'}</span>
+            <span className="text-3xl">{systemStatus === 'operational' ? '🟢' : systemStatus === 'unknown' ? '⚪' : '🟡'}</span>
           </div>
         </div>
         <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
@@ -130,7 +77,7 @@ export default function Dashboard() {
             <div>
               <p className="text-sm text-gray-500 font-medium">سير العمل (n8n)</p>
               <p className="text-2xl font-bold text-indigo-600 mt-1">
-                {workflowStats.active} / {workflowStats.total}
+                {workflowStats.active ?? '—'} / {workflowStats.total ?? '—'}
               </p>
             </div>
             <span className="text-3xl">⚙️</span>
@@ -140,7 +87,7 @@ export default function Dashboard() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm text-gray-500 font-medium">إجمالي العملاء</p>
-              <p className="text-2xl font-bold text-blue-600 mt-1">{dbCounts.contacts}</p>
+              <p className="text-2xl font-bold text-blue-600 mt-1">{contacts ?? '—'}</p>
             </div>
             <span className="text-3xl">👥</span>
           </div>
@@ -149,7 +96,7 @@ export default function Dashboard() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm text-gray-500 font-medium">المحفظة العقارية</p>
-              <p className="text-2xl font-bold text-purple-600 mt-1">{dbCounts.properties}</p>
+              <p className="text-2xl font-bold text-purple-600 mt-1">{properties ?? '—'}</p>
             </div>
             <span className="text-3xl">🏠</span>
           </div>
@@ -162,13 +109,13 @@ export default function Dashboard() {
           <div className="flex items-center justify-between border-b border-gray-100 pb-4">
             <h2 className="text-lg font-bold text-gray-900">سعة الخوادم والتخزين</h2>
             <span className={`px-2 py-0.5 rounded text-xs font-semibold ${
-              storageInfo?.disk_g_connected ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
+              storageInfo?.disk_g_connected === true ? 'bg-green-100 text-green-800' : storageInfo?.disk_g_connected === false ? 'bg-yellow-100 text-yellow-800' : 'bg-gray-100 text-gray-500'
             }`}>
-              القرص G (Kok): {storageInfo?.disk_g_connected ? 'متصل ✅' : 'منفصل ⚠️'}
+              القرص G (Kok): {storageInfo?.disk_g_connected === true ? 'متصل ✅' : storageInfo?.disk_g_connected === false ? 'منفصل ⚠️' : 'غير متحقق'}
             </span>
           </div>
 
-          {hasStorageData && storageDetails ? (
+          {storageDetails ? (
             <div className="space-y-4">
               <div className="flex justify-between items-end text-sm">
                 <div>
@@ -193,7 +140,7 @@ export default function Dashboard() {
             </div>
           ) : (
             <div className="p-12 text-center text-gray-400">
-              ⚠️ عذراً، خادم التخزين المساعد (FastAPI Hub) غير متصل حالياً لعرض تفاصيل القرص.
+              ⚠️ بيانات سعة التخزين غير متحققة حالياً.
             </div>
           )}
         </div>
@@ -208,13 +155,13 @@ export default function Dashboard() {
               <div key={svc.name} className="px-6 py-4 flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <span className={`w-2.5 h-2.5 rounded-full ${
-                    svc.status === 'active' ? 'bg-green-500' : 'bg-red-500'
+                    svc.status === 'active' ? 'bg-green-500' : svc.status === 'unknown' ? 'bg-gray-400' : 'bg-red-500'
                   }`} />
                   <span className="font-semibold text-gray-800 text-sm">{svc.name}</span>
                 </div>
                 <div className="flex items-center gap-4 text-xs text-gray-500">
-                  <span className={svc.status === 'active' ? 'text-green-600 font-medium' : 'text-red-600 font-medium'}>
-                    {svc.status === 'active' ? `${svc.latency}ms` : 'معطل'}
+                  <span className={svc.status === 'active' ? 'text-green-600 font-medium' : svc.status === 'unknown' ? 'text-gray-500' : 'text-red-600 font-medium'}>
+                    {svc.status === 'active' ? `${svc.latency}ms` : svc.status === 'unknown' ? 'غير متحقق' : 'فشل الفحص'}
                   </span>
                 </div>
               </div>
