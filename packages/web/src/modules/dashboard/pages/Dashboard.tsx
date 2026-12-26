@@ -1,11 +1,6 @@
 import { useState, useEffect } from 'react'
 
-interface ServiceStatus {
-  name: string
-  status: 'active' | 'inactive' | 'error'
-  url: string
-  latency: number
-}
+import { normalizeDashboardStatus, probeServiceHealth, type DashboardStatus, type ServiceStatus } from './healthProbe'
 
 interface StorageInfo {
   master: string
@@ -18,10 +13,10 @@ interface StorageInfo {
 }
 
 const defaultServices: ServiceStatus[] = [
-  { name: 'Operations API', status: 'active', url: 'http://localhost:3000', latency: 0 },
-  { name: 'CRM Service', status: 'active', url: 'http://localhost:3001', latency: 0 },
-  { name: 'n8n Service', status: 'active', url: 'http://localhost:3002', latency: 0 },
-  { name: 'Sovereign FastAPI Hub', status: 'active', url: 'http://localhost:8000', latency: 0 },
+  { name: 'Operations API', status: 'unknown', expectedService: 'operations-service', url: 'http://localhost:3000', latency: 0 },
+  { name: 'CRM Service', status: 'unknown', expectedService: 'crm-service', url: 'http://localhost:3001', latency: 0 },
+  { name: 'n8n Service', status: 'unknown', expectedService: 'n8n-service', url: 'http://localhost:3002', latency: 0 },
+  { name: 'Sovereign FastAPI Hub', status: 'unknown', url: 'http://localhost:8000', latency: 0 },
 ]
 
 export default function Dashboard() {
@@ -29,7 +24,7 @@ export default function Dashboard() {
   const [workflowStats, setWorkflowStats] = useState({ active: 0, total: 0 })
   const [dbCounts, setDbCounts] = useState({ contacts: 0, properties: 0 })
   const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null)
-  const [systemStatus, setSystemStatus] = useState('operational')
+  const [systemStatus, setSystemStatus] = useState<DashboardStatus>('unknown')
 
   const fetchDashboardData = async () => {
     try {
@@ -38,10 +33,10 @@ export default function Dashboard() {
       const data = await res.json()
       setWorkflowStats(data.workflows)
       setDbCounts({ contacts: data.contacts, properties: data.properties })
-      setSystemStatus(data.system_status)
+      setSystemStatus(normalizeDashboardStatus(data.system_status))
     } catch (err) {
       console.error(err)
-      setSystemStatus('degraded')
+      setSystemStatus('unknown')
     }
   }
 
@@ -57,26 +52,7 @@ export default function Dashboard() {
   }
 
   const checkHealth = async () => {
-    const updated = await Promise.all(
-      services.map(async (svc) => {
-        const start = Date.now()
-        try {
-          const res = await fetch(`${svc.url}/health`, { signal: AbortSignal.timeout(3000) })
-          const latency = Date.now() - start
-          return { ...svc, status: res.ok ? 'active' as const : 'error' as const, latency }
-        } catch {
-          // Fallback for root status checks
-          try {
-            const res = await fetch(`${svc.url}/`, { signal: AbortSignal.timeout(3000) })
-            const latency = Date.now() - start
-            return { ...svc, status: res.ok ? 'active' as const : 'error' as const, latency }
-          } catch {
-            return { ...svc, status: 'error' as const, latency: Date.now() - start }
-          }
-        }
-      })
-    )
-    setServices(updated)
+    setServices(await Promise.all(defaultServices.map(svc => probeServiceHealth(svc))))
   }
 
   useEffect(() => {
@@ -117,12 +93,12 @@ export default function Dashboard() {
             <div>
               <p className="text-sm text-gray-500 font-medium">حالة النظام</p>
               <p className={`text-2xl font-bold mt-1 ${
-                systemStatus === 'operational' ? 'text-green-600' : 'text-yellow-600'
+                systemStatus === 'operational' ? 'text-green-600' : systemStatus === 'unknown' ? 'text-gray-500' : 'text-yellow-600'
               }`}>
-                {systemStatus === 'operational' ? 'نشط بالكامل' : 'أداء جزئي'}
+                {systemStatus === 'operational' ? 'البيانات وواجهة الأتمتة تستجيبان' : systemStatus === 'unknown' ? 'غير متحقق' : 'أداء جزئي'}
               </p>
             </div>
-            <span className="text-3xl">{systemStatus === 'operational' ? '🟢' : '🟡'}</span>
+            <span className="text-3xl">{systemStatus === 'operational' ? '🟢' : systemStatus === 'unknown' ? '⚪' : '🟡'}</span>
           </div>
         </div>
         <div className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
@@ -208,13 +184,13 @@ export default function Dashboard() {
               <div key={svc.name} className="px-6 py-4 flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <span className={`w-2.5 h-2.5 rounded-full ${
-                    svc.status === 'active' ? 'bg-green-500' : 'bg-red-500'
+                    svc.status === 'active' ? 'bg-green-500' : svc.status === 'unknown' ? 'bg-gray-400' : 'bg-red-500'
                   }`} />
                   <span className="font-semibold text-gray-800 text-sm">{svc.name}</span>
                 </div>
                 <div className="flex items-center gap-4 text-xs text-gray-500">
-                  <span className={svc.status === 'active' ? 'text-green-600 font-medium' : 'text-red-600 font-medium'}>
-                    {svc.status === 'active' ? `${svc.latency}ms` : 'معطل'}
+                  <span className={svc.status === 'active' ? 'text-green-600 font-medium' : svc.status === 'unknown' ? 'text-gray-500' : 'text-red-600 font-medium'}>
+                    {svc.status === 'active' ? `${svc.latency}ms` : svc.status === 'unknown' ? 'غير متحقق' : 'فشل الفحص'}
                   </span>
                 </div>
               </div>
