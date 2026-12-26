@@ -140,7 +140,7 @@ export const n8nRouter = router({
     .input(
       z.object({
         action:   z.string(),
-        payload:  z.record(z.unknown()).optional(),
+        payload:  z.record(z.string(), z.unknown()).optional(),
         instance: z.enum(["cloud", "local"]).optional(),
       })
     )
@@ -221,7 +221,7 @@ export const n8nRouter = router({
 
   /** Property analysis */
   analyzeProperty: publicProcedure
-    .input(z.object({ propertyId: z.string().optional(), data: z.record(z.unknown()).optional() }))
+    .input(z.object({ propertyId: z.string().optional(), data: z.record(z.string(), z.unknown()).optional() }))
     .mutation(async ({ input }) => {
       try {
         return await callN8N("property_analysis", input);

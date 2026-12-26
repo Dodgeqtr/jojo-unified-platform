@@ -1,11 +1,11 @@
 FROM node:20-alpine
 WORKDIR /app
-COPY packages/web/package*.json ./
-RUN npm install
-COPY packages/web/src ./src
-COPY packages/web/index.html ./
-COPY packages/web/tsconfig*.json ./
-COPY packages/web/vite.config.ts ./
-COPY shared /shared
+COPY package.json package-lock.json ./
+COPY packages/api/crm-service/package.json ./packages/api/crm-service/
+COPY packages/api/n8n-service/package.json ./packages/api/n8n-service/
+COPY packages/api/operations-service/package.json ./packages/api/operations-service/
+COPY packages/web/package.json ./packages/web/
+RUN npm ci --workspace=packages/web --include-workspace-root=false --ignore-scripts --no-audit --no-fund
+COPY packages/web/ ./packages/web/
 EXPOSE 5173
-CMD ["npm", "run", "dev"]
+CMD ["npm", "run", "dev", "--workspace=packages/web"]

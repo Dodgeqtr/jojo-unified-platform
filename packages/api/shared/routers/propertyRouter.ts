@@ -26,7 +26,7 @@ const propertyInput = z.object({
   bedrooms: z.number().int().optional(),
   bathrooms: z.number().int().optional(),
   price: z.number().optional(),
-  currency: z.string().default("SAR").optional(),
+  currency: z.string().optional(),
   status: z.string().optional(),
   latitude: z.number().optional(),
   longitude: z.number().optional(),
@@ -129,11 +129,11 @@ const contractInput = z.object({
   deal_id: z.string().uuid().optional(),
   contract_number: z.string().optional(),
   contract_type: z.string().optional(),
-  status: z.string().default("draft").optional(),
+  status: z.string().optional(),
   start_date: z.string().optional(),
   end_date: z.string().optional(),
   value: z.number().optional(),
-  currency: z.string().default("SAR").optional(),
+  currency: z.string().optional(),
   terms: z.string().optional(),
 });
 

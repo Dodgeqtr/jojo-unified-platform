@@ -37,8 +37,12 @@ jobs:
         node-version: '22'
         cache: 'npm'
     
+    - name: Audit locked dependencies (full)
+      run: npm audit --package-lock-only --ignore-scripts --workspaces --include-workspace-root
+    - name: Audit locked production dependencies
+      run: npm audit --package-lock-only --ignore-scripts --workspaces --include-workspace-root --omit=dev
     - name: Install dependencies
-      run: npm ci
+      run: npm ci --ignore-scripts --no-audit --no-fund
     
     - name: Run linter
       run: npm run lint
@@ -67,7 +71,7 @@ jobs:
         cache: 'npm'
     
     - name: Install dependencies
-      run: npm ci
+      run: npm ci --ignore-scripts --no-audit --no-fund
     
     - name: Build packages
       run: npm run build
@@ -75,7 +79,11 @@ jobs:
     - name: Build Docker images
       env:
         JOJO_DB_PASSWORD: ci-placeholder-only
-      run: docker compose build
+      run: docker compose -p jojo-ci build
+    - name: Build locked development web image
+      run: docker build -f packages/web/Dockerfile.dev -t jojo-ci-web-dev:latest .
+    - name: Verify isolated locked container health
+      run: bash scripts/docker-smoke.sh
 
   deploy-staging:
     needs: build

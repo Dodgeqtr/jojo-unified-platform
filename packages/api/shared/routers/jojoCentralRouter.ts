@@ -107,7 +107,7 @@ export const jojoCentralRouter = router({
     .input(
       z.object({
         action:  z.string(),
-        payload: z.record(z.unknown()).optional(),
+        payload: z.record(z.string(), z.unknown()).optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -182,7 +182,7 @@ export const jojoCentralRouter = router({
     .input(
       z.object({
         propertyId: z.string().optional(),
-        data:       z.record(z.unknown()).optional(),
+        data:       z.record(z.string(), z.unknown()).optional(),
         query:      z.string(),
       })
     )

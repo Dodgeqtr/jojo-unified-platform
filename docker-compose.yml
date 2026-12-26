@@ -106,8 +106,8 @@ services:
 
   crm-service:
     build:
-      context: ./packages/api/crm-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: ./packages/api/crm-service/Dockerfile
     container_name: jojo-crm
     # ports:
     #   - "3001:3001"
@@ -126,8 +126,8 @@ services:
 
   n8n-service:
     build:
-      context: ./packages/api/n8n-service
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: ./packages/api/n8n-service/Dockerfile
     container_name: jojo-n8n
     # ports:
     #   - "3002:3002"
@@ -148,8 +148,8 @@ services:
 
   web:
     build:
-      context: ./packages/web
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: ./packages/web/Dockerfile
     container_name: jojo-web
     # ports:
     #   - "5173:5173"

@@ -32,6 +32,10 @@ jobs:
           print('Compose security invariants passed')
           PY
           docker compose config --quiet
+      - name: Audit locked dependencies (full)
+        run: npm audit --package-lock-only --ignore-scripts --workspaces --include-workspace-root
+      - name: Audit locked production dependencies
+        run: npm audit --package-lock-only --ignore-scripts --workspaces --include-workspace-root --omit=dev
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: npm run lint
       - run: npm run build
