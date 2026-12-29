@@ -8,7 +8,10 @@
       "name": "On-Demand Activation",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
-      "position": [100, 300]
+      "position": [
+        100,
+        300
+      ]
     },
     {
       "parameters": {
@@ -21,7 +24,10 @@
       "name": "Local Agent Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [100, 100]
+      "position": [
+        100,
+        100
+      ]
     },
     {
       "parameters": {
@@ -41,7 +47,10 @@
       "name": "Local Llama3.1 Core",
       "type": "@n8n/n8n-nodes-langchain.lmChatOllama",
       "typeVersion": 1,
-      "position": [340, 450]
+      "position": [
+        340,
+        450
+      ]
     },
     {
       "parameters": {
@@ -54,7 +63,10 @@
       "name": "Jojo Thinking Brain",
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 1,
-      "position": [340, 240]
+      "position": [
+        340,
+        240
+      ]
     },
     {
       "parameters": {
@@ -65,15 +77,19 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "{\n  \"query\": \"{{$parameter.query}}\",\n  \"limit\": 3\n}",
-        "sendHeaders": true,
-        "specifyHeaders": "json",
-        "jsonHeaders": "{\n  \"Authorization\": \"Bearer fc-53dd0de5fe3e45dead19a270e952ec40\",\n  \"Content-Type\": \"application/json\"\n}"
+        "sendHeaders": false
       },
       "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
       "typeVersion": 1.1,
       "id": "node-firecrawl-search-id",
       "name": "Firecrawl Search Tool",
-      "position": [600, 200]
+      "position": [
+        600,
+        200
+      ],
+      "disabled": true,
+      "notesInFlow": true,
+      "notes": "Disabled: legacy v1 endpoint retired and inline credential removed. Reconnect only after an authenticated v2 migration and verified local test."
     },
     {
       "parameters": {
@@ -84,15 +100,19 @@
         "sendBody": true,
         "specifyBody": "json",
         "jsonBody": "{\n  \"url\": \"{{$parameter.url}}\"\n}",
-        "sendHeaders": true,
-        "specifyHeaders": "json",
-        "jsonHeaders": "{\n  \"Authorization\": \"Bearer fc-53dd0de5fe3e45dead19a270e952ec40\",\n  \"Content-Type\": \"application/json\"\n}"
+        "sendHeaders": false
       },
       "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
       "typeVersion": 1.1,
       "id": "node-firecrawl-scrape-id",
       "name": "Firecrawl Scrape Tool",
-      "position": [600, 320]
+      "position": [
+        600,
+        320
+      ],
+      "disabled": true,
+      "notesInFlow": true,
+      "notes": "Disabled: legacy v1 endpoint retired and inline credential removed. Reconnect only after an authenticated v2 migration and verified local test."
     },
     {
       "parameters": {
@@ -102,7 +122,10 @@
       "typeVersion": 1,
       "id": "node-memory-id",
       "name": "Window Buffer Memory",
-      "position": [340, 600]
+      "position": [
+        340,
+        600
+      ]
     }
   ],
   "connections": {
@@ -134,28 +157,6 @@
           {
             "node": "Jojo Thinking Brain",
             "type": "ai_languageModel",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Firecrawl Search Tool": {
-      "ai_tool": [
-        [
-          {
-            "node": "Jojo Thinking Brain",
-            "type": "ai_tool",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Firecrawl Scrape Tool": {
-      "ai_tool": [
-        [
-          {
-            "node": "Jojo Thinking Brain",
-            "type": "ai_tool",
             "index": 0
           }
         ]
